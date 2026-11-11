@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="boot">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -94,6 +94,7 @@
 [hidden] { display: none !important; }
 html, body { height: 100%; }
 html { background: #f1ede6; }
+html.boot #app, html.boot #overlay { opacity: 0; }
 body {
   margin: 0; background: transparent; color: var(--ink);
   font-family: var(--f-body); font-size: 15px; line-height: 1.45;
@@ -107,7 +108,7 @@ h1, h2, h3 { margin: 0; font-weight: 400; text-wrap: balance; }
 p { margin: 0; }
 
 /* ---------- Device ---------- */
-#device { position: fixed; inset: 0; overflow: hidden; overflow: clip; container: device / size; background: var(--deep); }
+#device { position: fixed; inset: 0; overflow: hidden; overflow: clip; container: device / size; background: var(--deep); transition: background-color 1.8s var(--ease); }
 .desk-note { display: none; }
 @media (hover: hover) and (pointer: fine) and (min-width: 520px) {
   body { background: radial-gradient(ellipse at 50% 30%, #3a3850, #17161f 70%); }
@@ -133,8 +134,12 @@ html[data-rot="cw"] #device { transform: translate(-50%, -50%) rotate(90deg) tra
   transform: scale(var(--zoom, 1));
   transition: filter 1s var(--ease), transform 1.4s var(--ease);
 }
-#veil { background: linear-gradient(180deg, var(--veil-a) 0%, var(--veil-0) 30%, var(--veil-0) 52%, var(--veil-b) 100%); opacity: var(--veil, 1); transition: opacity 1s var(--ease); }
-#tint { background: var(--tint-c); opacity: var(--tint, 0); transition: opacity 1s var(--ease); }
+@property --veil-a { syntax: '<color>'; inherits: true; initial-value: rgba(246,242,236,.45); }
+@property --veil-0 { syntax: '<color>'; inherits: true; initial-value: rgba(246,242,236,0); }
+@property --veil-b { syntax: '<color>'; inherits: true; initial-value: rgba(246,242,236,.55); }
+#veil { background: linear-gradient(180deg, var(--veil-a) 0%, var(--veil-0) 30%, var(--veil-0) 52%, var(--veil-b) 100%); opacity: var(--veil, 1);
+  transition: opacity 1s var(--ease), --veil-a 1.6s var(--ease), --veil-0 1.6s var(--ease), --veil-b 1.6s var(--ease); }
+#tint { background-color: var(--tint-c); opacity: var(--tint, 0); transition: opacity 1s var(--ease), background-color 1.6s var(--ease); }
 #device[data-mood="home"]     { --blur: 0px;  --zoom: 1;    --tint: 0;   --veil: 1; }
 #device[data-mood="practice"] { --blur: 22px; --zoom: 1.12; --tint: .22; --veil: .7; --sat: 1.1; }
 #device[data-mood="player"]   { --blur: 30px; --zoom: 1.18; --tint: .7; --veil: .9; --sat: .85; }
@@ -180,7 +185,8 @@ body:has(#overlay:not([hidden])) #app { visibility: hidden; }
 .ghost *, .ghost *::before, .ghost *::after { animation: none !important; transition: none !important; }
 /* the backdrop takes its time when the mode changes */
 #device.shifting #sea { transition: filter 2.4s cubic-bezier(.3,.1,.2,1), transform 2.8s cubic-bezier(.3,.1,.2,1); }
-#device.shifting #tint, #device.shifting #veil { transition: opacity 2.4s cubic-bezier(.3,.1,.2,1); }
+#device.shifting #tint { transition: opacity 2.4s cubic-bezier(.3,.1,.2,1), background-color 1.8s var(--ease); }
+#device.shifting #veil { transition: opacity 2.4s cubic-bezier(.3,.1,.2,1), --veil-a 1.8s var(--ease), --veil-0 1.8s var(--ease), --veil-b 1.8s var(--ease); }
 /* arrival sequence: orb swells, the ring draws itself, then words, then controls */
 .arriving .dial .orb { animation: orb-in 1.9s cubic-bezier(.2,.7,.2,1) .5s both, fill-breathe 8s ease-in-out 2.4s infinite; }
 @keyframes orb-in { from { opacity: 0; transform: scale(.35); } to { opacity: .78; transform: scale(.985); } }
@@ -375,6 +381,10 @@ body:has(#overlay:not([hidden])) #app { visibility: hidden; }
 .dial .ring { fill: none; stroke: var(--ring); stroke-width: .5; }
 .dial .arc { fill: none; stroke: var(--arc); stroke-width: .7; stroke-linecap: round; transform: rotate(-90deg); transform-origin: 50% 50%; }
 .dial .dot { fill: var(--ink); filter: drop-shadow(0 0 3px var(--dot-glow)); }
+/* the timer ticks five times a second; easing each tick makes the ring and dot move continuously */
+.dial .arc { transition: stroke-dashoffset .25s linear; }
+.dial .dotg { transform-origin: 50px 50px; transform-box: view-box; transition: transform .25s linear; }
+.dial.jump .arc, .dial.jump .dotg { transition: stroke-dashoffset .6s var(--ease), transform .6s var(--ease); }
 .dial .orb { position: absolute; inset: 2%; border-radius: 50%; background: radial-gradient(circle at 50% 36%, var(--orb-a), var(--orb-b) 62%, transparent 100%); animation: fill-breathe 8s ease-in-out infinite; }
 @keyframes fill-breathe { 0%, 100% { opacity: .78; transform: scale(.985); } 50% { opacity: 1; transform: scale(1); } }
 @keyframes breathe { 0%, 100% { transform: scale(.94); opacity: .8; } 50% { transform: scale(1.04); opacity: 1; } }
@@ -534,6 +544,9 @@ input.bare.num { font-family: var(--f-display); font-weight: 300; font-size: 34p
   text-shadow: var(--sheet-tshadow);
 }
 .sheet.closing { animation: sheet-out .3s var(--ease) both; }
+/* closing needs its own animation: the opening fade's fill would otherwise hold the scrim fully visible */
+.sheetwrap.closing { animation: fade-out .32s var(--ease) both; pointer-events: none; }
+@keyframes fade-out { from { opacity: 1; } to { opacity: 0; } }
 .sheet > * { animation: rise .6s var(--ease) both; }
 .sheet > *:nth-child(2) { animation-delay: 60ms; } .sheet > *:nth-child(3) { animation-delay: 120ms; } .sheet > *:nth-child(n+4) { animation-delay: 170ms; }
 @keyframes sheet-out { to { opacity: 0; transform: translateY(16px); } }
@@ -1077,10 +1090,21 @@ function setScene(k){
 }
 let sceneDur = 1600, shiftTimer = 0;
 /* One call sets the whole backdrop for a screen: palette, blur, horizon, dust. */
+/* Crossing light and dark: the backdrop starts its slow fade at once, but the screen's own colours (text,
+   veil, tint, docks) switch only once the old screen has faded and the scene is on its way, so nothing is
+   drawn in one mode's colours over the other mode's sky. */
+let modeTimer = 0, modeTarget = null;
+const MODE_SWITCH_MS = 640;
 function setMood(mood, key){
-  const dark = !!DARK_MOODS[mood];
-  if (dev$.dataset.mode !== (dark ? 'dark' : 'light')) { dev$.classList.add('shifting'); clearTimeout(shiftTimer); shiftTimer = setTimeout(() => dev$.classList.remove('shifting'), 2900); }
-  dev$.dataset.mood = mood; dev$.dataset.mode = dark ? 'dark' : 'light';
+  const dark = !!DARK_MOODS[mood], mode = dark ? 'dark' : 'light';
+  const current = modeTarget || dev$.dataset.mode;
+  if (current !== mode) {
+    dev$.classList.add('shifting'); clearTimeout(shiftTimer); shiftTimer = setTimeout(() => dev$.classList.remove('shifting'), 3400);
+    clearTimeout(modeTimer);
+    if (dev$.dataset.mode === mode) modeTarget = null;
+    else { modeTarget = mode; modeTimer = setTimeout(() => { dev$.dataset.mode = mode; modeTarget = null; }, reduceMotion ? 0 : MODE_SWITCH_MS); }
+  }
+  dev$.dataset.mood = mood;
   if (key) setScene(key + (dark ? '.d' : ''));
   horizonTarget = MOOD_HORIZON[mood] ?? .56;
   dustTarget = MOOD_DUST[mood] || 0;
@@ -1197,7 +1221,7 @@ function draw(now){
   requestAnimationFrame(draw);
   const settling = sceneT < 1 || Math.abs(horizonTarget - horizon) > .0004 || Math.abs(dustTarget - dust) > .004 || Math.abs(orbTarget - orbA) > .004;
   const still = (MOOD_BLUR[dev$.dataset.mood] || 0) >= 12;
-  if (!needDraw && now - lastFrame < (still ? (settling ? 50 : Infinity) : 33)) return;
+  if (!needDraw && now - lastFrame < (still && !settling ? Infinity : 33)) return;
   needDraw = false;
   const dt = Math.min(100, now - lastFrame); lastFrame = now;
   if (sceneT < 1) sceneT = Math.min(1, sceneT + dt / sceneDur);
@@ -1213,17 +1237,20 @@ function draw(now){
   const dpr = cv.width / W, t = reduceMotion ? 0 : now / 1000, G = geometry(W, H), dy = (horizon - .56) * H, wl = G.WL0 + dy, S = G.sphere;
   const e = ease(sceneT), fading = sceneFrom && sceneT < 1;
   const list = fading ? [[themeLayers(sceneFrom), 1, 1 - e], [themeLayers(sceneKey), e, e]] : [[themeLayers(sceneKey), 1, 1]];
+  // opaque layers stack (the incoming theme painted over the outgoing one); translucent ones must crossfade,
+  // or they'd be laid on twice mid-fade and the scene would jump when the fade ends
   const each = fn => list.forEach(([L, a, a2]) => { cx.globalAlpha = a; fn(L, a2); });
+  const mix = fn => list.forEach(([L, a, a2]) => { cx.globalAlpha = a2; fn(L, a2); });
   cx.globalAlpha = 1; cx.fillStyle = list[list.length - 1][0].P.sky[0]; cx.fillRect(0, 0, W, H);
   each(L => cx.drawImage(L.back, 0, dy * .2, W, H));
   G.haze.forEach((hz, i) => {
     const span = W + hz.w, x = ((hz.x0 + t * hz.v) % span + span) % span - hz.w;
-    each(L => { cx.globalAlpha *= hz.a; cx.drawImage(L.haze[i], x, hz.y + dy * hz.par - hz.h, hz.w, hz.h * 3); });
+    mix(L => { cx.globalAlpha *= hz.a; cx.drawImage(L.haze[i], x, hz.y + dy * hz.par - hz.h, hz.w, hz.h * 3); });
   });
   each(L => cx.drawImage(L.landBack, 0, dy, W, H));
   // the sphere floats with a slow breath
   const bob = Math.sin(t * .35) * 3, sy = S.y + dy + bob;
-  each(L => { cx.globalAlpha *= orbA; cx.drawImage(L.orb, 0, dy + bob, W, H); });
+  mix(L => { cx.globalAlpha *= orbA; cx.drawImage(L.orb, 0, dy + bob, W, H); });
   each((L, a2) => {
     cx.globalAlpha = a2 * orbA; cx.save(); cx.beginPath(); cx.arc(S.x, sy, S.r, 0, Math.PI * 2); cx.clip();
     cx.globalCompositeOperation = 'screen';
@@ -1241,7 +1268,7 @@ function draw(now){
   // still water: base, rippled mirror, depth, horizon mist, the sphere's shadow, glints
   const depth = H - wl, md = dpr * .5;
   each(L => { const q = cx.createLinearGradient(0, wl, 0, H); q.addColorStop(0, L.P.water[0]); q.addColorStop(1, L.P.water[1]); cx.fillStyle = q; cx.fillRect(0, wl, W, depth); });
-  each(L => {
+  mix(L => {
     const base = cx.globalAlpha, M = L.mirror;
     for (let y = 0; y < depth && y < G.WL0; y += 4) {
       const k = y / depth, off = Math.sin(y * .09 + t * .9) * (.4 + y * .025);
@@ -1249,7 +1276,7 @@ function draw(now){
       cx.drawImage(M, 0, y * md, M.width, 4 * md, off, wl + y, W, 4.4);
     }
   });
-  each(L => {
+  mix(L => {
     const base = cx.globalAlpha;
     let q = cx.createLinearGradient(0, wl, 0, H); q.addColorStop(0, hexA(L.P.water[1], 0)); q.addColorStop(1, hexA(L.P.water[1], .6));
     cx.fillStyle = q; cx.fillRect(0, wl, W, depth);
@@ -1271,7 +1298,7 @@ function draw(now){
     });
   }
   // finish: vignette and fine film grain
-  each(L => cx.drawImage(L.P.light ? G.vigL : G.vig, 0, 0, W, H));
+  mix(L => cx.drawImage(L.P.light ? G.vigL : G.vig, 0, 0, W, H));
   const lightNow = list[list.length - 1][0].P.light;
   cx.globalAlpha = lightNow ? .05 : .06; cx.globalCompositeOperation = lightNow ? 'multiply' : 'overlay'; cx.fillStyle = G.grainPat;
   cx.save(); cx.setTransform(1, 0, 0, 1, 0, 0); cx.fillRect(0, 0, cv.width, cv.height); cx.restore();
@@ -1297,7 +1324,7 @@ function sampleTop(W, H, dpr, now){
 const rgbaOf = str => { const m = str.match(/[\d.]+/g) || []; return [+m[0] || 0, +m[1] || 0, +m[2] || 0, m[3] === undefined ? 1 : +m[3]]; };
 const mixRGB = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 function paintStatus(){
-  const ts = getComputedStyle($('#tint')), tint = rgbaOf(ts.backgroundColor), veil = rgbaOf(getComputedStyle(dev$).getPropertyValue('--veil-a'));
+  const ts = getComputedStyle($('#tint')), tint = rgbaOf(ts.backgroundColor), veil = rgbaOf(getComputedStyle($('#veil')).getPropertyValue('--veil-a'));
   let c = mixRGB(topRGB, tint, +ts.opacity * tint[3]);
   c = mixRGB(c, veil, +getComputedStyle($('#veil')).opacity * veil[3]);
   const hexC = '#' + c.map(v => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('');
@@ -1317,8 +1344,8 @@ const EASE_OUT = 'cubic-bezier(.4,0,.2,1)', EASE_IN = 'cubic-bezier(.2,.7,.2,1)'
 const SWAPS = {
   fade:  { out: [{opacity: 1}, {opacity: 0}], outMs: 240, in: [{opacity: 0, transform: 'translateY(6px)'}, {opacity: 1, transform: 'none'}], inMs: 520, delay: 170 },
   // into a workout the old screen sinks back, out of one it lifts away; the backdrop does the dusk and dawn
-  enter: { out: [{opacity: 1, transform: 'none'}, {opacity: 0, transform: 'scale(.965)'}], outMs: 760, in: [{opacity: 0}, {opacity: 1}], inMs: 900, delay: 260 },
-  exit:  { out: [{opacity: 1, transform: 'none'}, {opacity: 0, transform: 'scale(1.03)'}], outMs: 820, in: [{opacity: 0, transform: 'scale(.985)'}, {opacity: 1, transform: 'none'}], inMs: 1000, delay: 240 },
+  enter: { out: [{opacity: 1, transform: 'none'}, {opacity: 0, transform: 'scale(.965)'}], outMs: 600, in: [{opacity: 0}, {opacity: 1}], inMs: 900, delay: 680 },
+  exit:  { out: [{opacity: 1, transform: 'none'}, {opacity: 0, transform: 'scale(1.03)'}], outMs: 600, in: [{opacity: 0, transform: 'scale(.985)'}, {opacity: 1, transform: 'none'}], inMs: 1000, delay: 680 },
 };
 function dropGhost(){
   if (ghost) { ghost.remove(); ghost = null; }
@@ -1336,17 +1363,18 @@ function makeGhost(src, cls){
 function swap(fn, type){
   dropGhost();
   const ov = $('#overlay');
-  if (reduceMotion) { fn(); return; }
+  if (reduceMotion || booting()) { fn(); return; }
   const src = ov.hidden ? $('#app') : ov, g = makeGhost(src); g.place(dev$); ghost = g;
   try { fn(); } catch (e) { dropGhost(); throw e; }
   const T = SWAPS[type] || SWAPS.fade, layer = $('#overlay').hidden ? $('#app') : $('#overlay');
+  const delay = modeTarget ? T.delay : Math.min(T.delay, 260);   // a light/dark change waits for the colours to switch
   // moving between steps of one flow, the top bar stays put rather than fading out and back
   const oldBar = g.querySelector('.inner > .topbar'), newBar = layer.querySelector('.inner > .topbar');
   const keepBar = !type && oldBar && newBar && layer.id === 'overlay' && src === layer;
   if (keepBar) oldBar.style.visibility = 'hidden';
   const targets = keepBar ? [...layer.querySelectorAll('.inner > *')].filter(el => el !== newBar) : [layer];
   g.animate(T.out, { duration: T.outMs, easing: EASE_OUT, fill: 'forwards' }).onfinish = () => { if (ghost === g) { g.remove(); ghost = null; } };
-  targets.forEach(el => el.animate(T.in, { duration: T.inMs, delay: T.delay, easing: EASE_IN, fill: 'backwards' }));
+  targets.forEach(el => el.animate(T.in, { duration: T.inMs, delay, easing: EASE_IN, fill: 'backwards' }));
 }
 
 /* ================= Icons ================= */
@@ -1596,7 +1624,7 @@ function renderLibrary(){
 let sheetTimer = null;
 function openSheet(html, onMount){
   const w = $('#sheetwrap');
-  clearTimeout(sheetTimer); w.style.opacity = ''; w.style.transition = '';
+  clearTimeout(sheetTimer); w.classList.remove('closing');
   w.innerHTML = `<div class="sheet" role="dialog" aria-modal="true"><div class="sheet-head"><button class="circle sm" data-close aria-label="Close">${I.close}</button></div>${html}</div>`;
   w.hidden = false;
   w.querySelector('[data-close]').onclick = closeSheet;
@@ -1607,8 +1635,8 @@ function closeSheet(){
   const w = $('#sheetwrap'); if (w.hidden) return;
   const sh = w.querySelector('.sheet');
   if (!sh || reduceMotion) { w.hidden = true; w.innerHTML = ''; return; }
-  sh.classList.add('closing'); w.style.transition = 'opacity .3s'; w.style.opacity = '0';
-  sheetTimer = setTimeout(() => { w.hidden = true; w.innerHTML = ''; w.style.opacity = ''; w.style.transition = ''; }, 280);
+  sh.classList.add('closing'); w.classList.add('closing');
+  sheetTimer = setTimeout(() => { w.hidden = true; w.innerHTML = ''; w.classList.remove('closing'); }, 330);
 }
 addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#sheetwrap').hidden) closeSheet(); });
 function dragToDismiss(sh){
@@ -2065,7 +2093,7 @@ function renderPlayer(){
     <div class="stage" id="p-stage">
       <div class="dial" id="p-dial" role="button" tabindex="0" aria-label="Show exercise details">
         <div class="orb"></div>
-        <svg viewBox="0 0 100 100" aria-hidden="true"><circle class="ring" cx="50" cy="50" r="48"/><circle class="arc" id="p-arc" cx="50" cy="50" r="48" transform="rotate(-90 50 50)" stroke-dasharray="${C}" stroke-dashoffset="${C}"/><circle class="dot" id="p-dot" cx="50" cy="2" r="1.6"/></svg>
+        <svg viewBox="0 0 100 100" aria-hidden="true"><circle class="ring" cx="50" cy="50" r="48"/><circle class="arc" id="p-arc" cx="50" cy="50" r="48" transform="rotate(-90 50 50)" stroke-dasharray="${C}" stroke-dashoffset="${C}"/><g class="dotg" id="p-dotg"><circle class="dot" cx="50" cy="2" r="1.6"/></g></svg>
         <div class="t"><span class="numeral" id="p-time">${fmtClock(P.left)}</span><small id="p-state">${P.running ? 'remaining' : 'paused'}</small></div>
       </div>
       <div class="pv1" id="p-v1"><h2 class="ex-name rise" style="--d:1" id="p-name" aria-live="polite"></h2><p class="ex-dose rise" style="--d:2" id="p-dose"></p></div>
@@ -2116,10 +2144,13 @@ function setStep(animate){
     el._html = html; el.innerHTML = html;
     if (animate && !reduceMotion) el.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 520, easing: EASE_IN });
   };
+  const dial = $('#p-dial');
+  if (animate && dial) { dial.classList.add('jump'); clearTimeout(dial._t); dial._t = setTimeout(() => dial.classList.remove('jump'), 700); }
   put($('#p-block'), esc(s.block) + (bi >= 0 ? ' · ' + (bi + 1) + ' of ' + blocks.length : ''));
   put($('#p-name'), esc(s.name));
   put($('#p-dose'), (s.code ? `<span class="label">${s.code}</span>` : '') + `<span>${esc(s.dose)}</span>`);
-  const v2 = $('#p-v2'); if (v2._html !== detailHTML(s)) { put(v2, detailHTML(s)); v2.scrollTop = 0; }
+  const v2 = $('#p-v2'), html = detailHTML(s);
+  if (v2._html !== html) { v2._html = html; v2.innerHTML = '<div class="pv2-in">' + html + '</div>'; v2.scrollTop = 0; if (animate && !reduceMotion) v2.firstChild.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 520, easing: EASE_IN }); }
   put($('#p-nextline'), nx ? 'Next · <b>' + esc(nx.name) + '</b>' : 'Next · <b>check in</b>');
   measureDial();   // a longer name moves the dots
   updatePlayer();
@@ -2194,7 +2225,7 @@ function updatePlayer(){
   if (!P) return;
   const s = P.steps[P.i], C = 2 * Math.PI * 48, frac = Math.min(1, Math.max(0, 1 - P.left / s.dur));
   const arc = $('#p-arc'); if (arc) arc.setAttribute('stroke-dashoffset', String(C * (1 - frac)));
-  const dot = $('#p-dot'); if (dot) { const a = frac * Math.PI * 2 - Math.PI / 2; dot.setAttribute('cx', (50 + 48 * Math.cos(a)).toFixed(2)); dot.setAttribute('cy', (50 + 48 * Math.sin(a)).toFixed(2)); }
+  const dot = $('#p-dotg'); if (dot) dot.style.transform = 'rotate(' + (frac * 360).toFixed(2) + 'deg)';
   const tm = $('#p-time'); if (tm) tm.textContent = fmtClock(P.left);
   const blocks = playerBlocks();
   document.querySelectorAll('#p-prog i').forEach((el, bi) => {
@@ -2234,26 +2265,26 @@ function showCheckin(rec){
   CI = { rec, step: 0, more: false, d: { feel:'', energy:6, effort:6, pain:[], milestones:[], fs:'', ctw:'', notes:'' } };
   swap(() => renderCheckin(true));
 }
-function renderCheckin(first){
-  const { rec, step, d } = CI, o = $('#overlay');
+function renderCheckin(first, still){
+  const { rec, step, d } = CI, o = $('#overlay'), R = still ? '' : 'rise';
   setMood('checkin', rec.key);
   const dots = [0,1].map(i => `<i class="${i === step ? 'on' : ''}"></i>`).join('');
   let body = '';
   if (step === 0) {
-    body = `<span class="label dim rise">Session ${rec.key} · ${fmtMins(rec.secs)}</span>
-      <h2 class="ask rise" style="--d:1">How did that feel?</h2>
-      <div class="feels rise" style="--d:2" role="radiogroup" aria-label="How did it feel">${FEELS.map(([n, sz]) => `<button role="radio" data-feel="${n}" aria-pressed="${d.feel === n}" aria-checked="${d.feel === n}"><span class="o"><i style="width:${sz}px;height:${sz}px"></i></span>${n}</button>`).join('')}</div>`;
+    body = `<span class="label dim ${R}">Session ${rec.key} · ${fmtMins(rec.secs)}</span>
+      <h2 class="ask ${R}" style="--d:1">How did that feel?</h2>
+      <div class="feels ${R}" style="--d:2" role="radiogroup" aria-label="How did it feel">${FEELS.map(([n, sz]) => `<button role="radio" data-feel="${n}" aria-pressed="${d.feel === n}" aria-checked="${d.feel === n}"><span class="o"><i style="width:${sz}px;height:${sz}px"></i></span>${n}</button>`).join('')}</div>`;
     const scale = (k, label, lo, hi) => `<div class="scale"><div class="row between"><label class="label dim" for="ci-${k}">${label}</label><span class="numeral" id="ci-${k}-v">${d[k]}<small>/10</small></span></div>
       <input type="range" id="ci-${k}" min="1" max="10" value="${d[k]}" style="--p:${(d[k]-1)/9*100}%"><div class="ends"><span>${lo}</span><span>${hi}</span></div></div>`;
     body += `
-      <div class="rise" style="--d:3">${scale('energy', 'Energy', 'Drained', 'Charged')}</div>
-      <div class="rise" style="--d:4">${scale('effort', 'Effort', 'Easy', 'All out')}</div>`;
+      <div class="${R}" style="--d:3">${scale('energy', 'Energy', 'Drained', 'Charged')}</div>
+      <div class="${R}" style="--d:4">${scale('effort', 'Effort', 'Easy', 'All out')}</div>`;
   } else {
     const earned = earnedMilestones();
-    body = `<h2 class="ask rise">Anything to remember?</h2>
-      <textarea class="bare rise" style="--d:1;margin-top:28px" id="ci-notes" placeholder="What clicked, what to change next time">${esc(d.notes)}</textarea>
-      <button class="reveal rise" style="--d:2" id="ci-more" aria-expanded="${CI.more}">${I.plus} Benchmarks, milestones, discomfort</button>
-      ${CI.more ? `<div class="more rise">
+    body = `<h2 class="ask ${R}">Anything to remember?</h2>
+      <textarea class="bare ${R}" style="--d:1;margin-top:28px" id="ci-notes" placeholder="What clicked, what to change next time">${esc(d.notes)}</textarea>
+      <button class="reveal ${R}" style="--d:2" id="ci-more" aria-expanded="${CI.more}">${I.plus} Benchmarks, milestones, discomfort</button>
+      ${CI.more ? `<div class="more ${CI.opened ? 'rise' : R}">
         <div class="pair"><label for="ci-fs">Freestanding hold<input class="bare num" type="number" inputmode="numeric" min="0" max="600" id="ci-fs" placeholder="— s" value="${esc(d.fs)}"></label>
           <label for="ci-ctw">Chest-to-wall hold<input class="bare num" type="number" inputmode="numeric" min="0" max="900" id="ci-ctw" placeholder="— s" value="${esc(d.ctw)}"></label></div>
         <div style="display:flex;flex-direction:column;gap:12px"><span class="label dim">Milestones</span><div class="toggles">${MILESTONES.filter(m => !earned.has(m)).map(m => `<button class="tog" data-ms="${esc(m)}" aria-pressed="${d.milestones.includes(m)}">${esc(m)}</button>`).join('')}</div></div>
@@ -2268,7 +2299,7 @@ function renderCheckin(first){
     <div class="grow" style="flex:.35"></div>
     ${body}
     <div class="grow"></div>
-    <div class="bottom-bar dock rise" style="--d:3"><button class="pill primary" id="ci-go">${step ? 'Save session' : 'Continue'}</button></div>
+    <div class="bottom-bar dock ${R}" style="--d:3"><button class="pill primary" id="ci-go">${step ? 'Save session' : 'Continue'}</button></div>
   </div>`;
   o.hidden = false;
   if (first) o.scrollTop = 0;
@@ -2283,11 +2314,11 @@ function renderCheckin(first){
     el.oninput = () => { d[k] = +el.value; el.style.setProperty('--p', (d[k]-1)/9*100 + '%'); $('#ci-' + k + '-v').innerHTML = d[k] + '<small>/10</small>'; }; });
   const notes = $('#ci-notes'); if (notes) notes.oninput = () => d.notes = notes.value;
   ['fs','ctw'].forEach(k => { const el = $('#ci-' + k); if (el) el.oninput = () => d[k] = el.value; });
-  const more = $('#ci-more'); if (more) more.onclick = () => { CI.more = !CI.more; renderCheckin(); };
+  const more = $('#ci-more'); if (more) more.onclick = () => { CI.more = !CI.more; CI.opened = CI.more; renderCheckin(false, true); CI.opened = false; };
   o.querySelectorAll('[data-ms]').forEach(b => b.onclick = () => { const m = b.dataset.ms, on = !d.milestones.includes(m);
     d.milestones = on ? d.milestones.concat(m) : d.milestones.filter(x => x !== m); b.setAttribute('aria-pressed', on); });
   o.querySelectorAll('[data-pain]').forEach(b => b.onclick = () => { const p = b.dataset.pain, on = !d.pain.includes(p);
-    d.pain = on ? d.pain.concat(p) : d.pain.filter(x => x !== p); renderCheckin(); });
+    d.pain = on ? d.pain.concat(p) : d.pain.filter(x => x !== p); renderCheckin(false, true); });
 }
 function saveCheckin(){
   const { rec, d } = CI, fs = parseInt(d.fs, 10), ctw = parseInt(d.ctw, 10);
@@ -2399,7 +2430,7 @@ function goTab(name){
 /* Tab changes slide the page sideways; the backdrop and tab bar stay put. */
 function swapTab(fn, type){
   dropGhost();
-  if (reduceMotion) { fn(); return; }
+  if (reduceMotion || booting()) { fn(); return; }
   const page = $('#scroll'), dir = type === 'tab-next' ? -1 : 1;
   const g = makeGhost(page, 'page-ghost'), shown = page.style.transform || 'none', op = page.style.opacity || 1;
   Object.assign(g.style, { left: page.offsetLeft + 'px', top: page.offsetTop + 'px', width: page.offsetWidth + 'px', height: page.offsetHeight + 'px', display: 'flex', flexDirection: 'column' });
@@ -2553,6 +2584,18 @@ function showDevFab(force){
 }
 if (location.hash === '#dev' || /[?&]dev\b/.test(location.search)) showDevFab(true);
 
+/* First paint waits for the fonts (at most about a second), then the screen fades up in place. */
+function booting(){ return document.documentElement.classList.contains('boot'); }
+(() => {
+  let done = false;
+  const reveal = () => {
+    if (done) return; done = true;
+    document.documentElement.classList.remove('boot');
+    if (!reduceMotion) [$('#app'), $('#overlay')].forEach(el => !el.hidden && el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 700, easing: EASE_IN }));
+  };
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => requestAnimationFrame(reveal));
+  setTimeout(reveal, 1100);
+})();
 const initialTab = { journal:'journal', progress:'journal', library:'library' }[location.hash.slice(1)] || null;
 renderHome();
 if (initialTab) goTab(initialTab);
