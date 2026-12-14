@@ -543,9 +543,10 @@ input.bare.num { font-family: var(--f-display); font-weight: 300; font-size: 34p
   display: flex; flex-direction: column; gap: 0; max-width: 460px; margin: 0 auto;
   text-shadow: var(--sheet-tshadow);
 }
-.sheet.closing { animation: sheet-out .3s var(--ease) both; }
+.sheet.closing { animation: sheet-out .32s cubic-bezier(.4,0,.6,1) both; }
 /* closing needs its own animation: the opening fade's fill would otherwise hold the scrim fully visible */
-.sheetwrap.closing { animation: fade-out .32s var(--ease) both; pointer-events: none; }
+/* exits start gently: an ease-out curve would drop a fade-out by a third in its first frame */
+.sheetwrap.closing { animation: fade-out .32s cubic-bezier(.4,0,.6,1) both; pointer-events: none; }
 @keyframes fade-out { from { opacity: 1; } to { opacity: 0; } }
 .sheet > * { animation: rise .6s var(--ease) both; }
 .sheet > *:nth-child(2) { animation-delay: 60ms; } .sheet > *:nth-child(3) { animation-delay: 120ms; } .sheet > *:nth-child(n+4) { animation-delay: 170ms; }
@@ -669,7 +670,7 @@ select.bare option { color: #222; }
 .ob .ob-hero .label { margin-top: 0; }
 
 /* ---------- Toast + dev ---------- */
-.toast { position: absolute; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 18px); transform: translateX(-50%); z-index: 80; padding: 10px 18px; border-radius: 999px; font-size: 13.5px; font-weight: 500; white-space: nowrap; animation: rise .4s var(--ease) both; background: var(--toast); border: 1px solid var(--hair); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); }
+.toast { pointer-events: none; position: absolute; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 18px); transform: translateX(-50%); z-index: 80; padding: 10px 18px; border-radius: 999px; font-size: 13.5px; font-weight: 500; white-space: nowrap; animation: rise .4s var(--ease) both; background: var(--toast); border: 1px solid var(--hair); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); }
 .devfab {
   position: absolute; z-index: 60; left: env(safe-area-inset-left, 0px); top: 46%;
   width: 22px; padding: 10px 0; writing-mode: vertical-rl; border-radius: 0 10px 10px 0;
@@ -1303,7 +1304,7 @@ function draw(now){
   cx.globalAlpha = lightNow ? .05 : .06; cx.globalCompositeOperation = lightNow ? 'multiply' : 'overlay'; cx.fillStyle = G.grainPat;
   cx.save(); cx.setTransform(1, 0, 0, 1, 0, 0); cx.fillRect(0, 0, cv.width, cv.height); cx.restore();
   cx.globalCompositeOperation = 'source-over'; cx.globalAlpha = 1;
-  if (now < statusUntil && now - statusSampled > 110) sampleTop(W, H, dpr, now);
+  if (now < statusUntil && now - statusSampled > 300) sampleTop(W, H, dpr, now);   // each read stalls the GPU, so keep them rare
 }
 requestAnimationFrame(draw);
 
@@ -1361,6 +1362,7 @@ function makeGhost(src, cls){
   return wrap;
 }
 function swap(fn, type){
+  swappedAt = performance.now();
   dropGhost();
   const ov = $('#overlay');
   if (reduceMotion || booting()) { fn(); return; }
@@ -1622,17 +1624,23 @@ function renderLibrary(){
 
 /* ================= Sheets: full-screen frosted panels ================= */
 let sheetTimer = null;
-function openSheet(html, onMount){
+/* onClose runs when the sheet is dismissed (X, swipe down, Escape); actions inside the sheet that
+   close it themselves pass skipHook. */
+let sheetOnClose = null;
+function openSheet(html, onMount, onClose){
   const w = $('#sheetwrap');
   clearTimeout(sheetTimer); w.classList.remove('closing');
+  sheetOnClose = onClose || null;
   w.innerHTML = `<div class="sheet" role="dialog" aria-modal="true"><div class="sheet-head"><button class="circle sm" data-close aria-label="Close">${I.close}</button></div>${html}</div>`;
   w.hidden = false;
-  w.querySelector('[data-close]').onclick = closeSheet;
+  onTap(w.querySelector('[data-close]'), () => closeSheet());
   dragToDismiss(w.querySelector('.sheet'));
   onMount && onMount(w);
 }
-function closeSheet(){
-  const w = $('#sheetwrap'); if (w.hidden) return;
+function closeSheet(skipHook){
+  const w = $('#sheetwrap'); if (w.hidden || w.classList.contains('closing')) return;
+  const hook = sheetOnClose; sheetOnClose = null;
+  if (hook && skipHook !== true) hook();
   const sh = w.querySelector('.sheet');
   if (!sh || reduceMotion) { w.hidden = true; w.innerHTML = ''; return; }
   sh.classList.add('closing'); w.classList.add('closing');
@@ -2017,32 +2025,43 @@ function spoken(t){
     .replace(/\s*·\s*/g, '. ').replace(/\s*\/\s*/g, ' or ')
     .replace(/\bHSPU\b/g, 'handstand push-up').replace(/\bDB\b/g, 'dumbbell');
 }
-let lastSpeak = 0;
+/* Speech stays off the tap path: a new cue silences the old one at once, but only speaks once taps
+   settle, so skipping through exercises speaks just the one you land on. iPhone's speech engine is slow
+   to restart, and calling it on every tap made the controls feel stuck. */
+let sayTimer = 0;
+function hush(){ clearTimeout(sayTimer); try { if (speechSynthesis.speaking || speechSynthesis.pending) speechSynthesis.cancel(); } catch (e) {} }
 function say(parts, force){
   if ((!S.profile.voice && !force) || !('speechSynthesis' in window)) return;
-  try {
-    speechSynthesis.cancel();
-    const v = pickVoice(), list = [].concat(parts).filter(Boolean);
-    list.forEach((txt, i) => {
-      const u = new SpeechSynthesisUtterance(spoken(txt));
+  hush();
+  const text = [].concat(parts).filter(Boolean).map(spoken).join(' ');
+  sayTimer = setTimeout(() => {
+    try {
+      const u = new SpeechSynthesisUtterance(text), v = pickVoice();
       if (v) { u.voice = v; u.lang = v.lang; }
       u.rate = S.profile.rate || .92; u.pitch = .96; u.volume = .95;
       speechSynthesis.speak(u);
-    });
-    lastSpeak = Date.now();
-  } catch (e) {}
+    } catch (e) {}
+  }, force ? 0 : 320);
 }
 function previewVoice(){ say(['Next up. Wall-assisted straddle press negatives.', '4 × 1.', 'Lower in 3–5 s, to soft feet.'], true); }
 
 /* ================= Player ================= */
 let P = null, wake = null;
+/* The phone drops the screen-awake lock whenever the app is hidden, so ask again on return. */
+function keepAwake(){
+  try {
+    if (!navigator.wakeLock || wake) return;
+    navigator.wakeLock.request('screen').then(l => { wake = l; l.addEventListener('release', () => { if (wake === l) wake = null; }); }).catch(() => {});
+  } catch (e) {}
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && P) keepAwake(); });
 function startPlayer(key){
   closeSheet();
   const phase = currentPhase();
   const steps = [{block:'Settle in', name:'Get ready', dose:'Find your space', cue:'Mat, wall and box within reach. Breathe out slowly.', dur:10, ready:true}].concat(buildSteps(key, phase));
   P = { key, phase, week: programWeek(), steps, i:0, left: steps[0].dur, running:true, last: performance.now(), elapsed:0, doneIdx: new Set() };
   audio();
-  try { navigator.wakeLock && navigator.wakeLock.request('screen').then(l => wake = l).catch(() => {}); } catch (e) {}
+  keepAwake();
   setMood('player', key);
   renderPlayer();
   setTimeout(() => { if (P && P.key === key) say(['Session ' + key + '.', 'Take a moment to set up.', steps[1].block + ' first, starting with ' + steps[1].name + '.']); }, 1400);
@@ -2061,13 +2080,16 @@ function playerTick(){
   if (P.left <= 0) { if (!cur.ready) P.doneIdx.add(P.i); advance(1); return; }
   updatePlayer();
 }
+let lastChime = 0;
 function advance(dir){
+  if (!P) return;
   const n = P.i + dir;
   if (dir > 0 && !P.steps[P.i].ready) P.doneIdx.add(P.i);
   if (n >= P.steps.length) { finishPlayer(true); return; }
   if (n < 0) return;
   P.i = n; P.left = P.steps[n].dur;
-  chime(); buzz(25);
+  const now = performance.now(); if (now - lastChime > 250) { lastChime = now; chime(); }
+  buzz(25);
   const s = P.steps[n], prevBlock = P.steps[n - dir] && P.steps[n - dir].block;
   say([s.block !== prevBlock ? s.block + '.' : 'Next.', s.name + '.', s.dose + '.']);
   setStep(true);
@@ -2112,15 +2134,15 @@ function renderPlayer(){
     <div class="pfoot"><button class="addtime" id="p-add" aria-label="Add 30 seconds to this exercise">${I.plus}30 s</button></div>
   </div>`;
   o.hidden = false;
-  $('#p-play').onclick = () => { buzz(10); setPaused(P.running); };
-  $('#p-next').onclick = () => advance(1);
-  $('#p-prev').onclick = () => advance(-1);
-  $('#p-add').onclick = () => { P.left += 30; P.steps[P.i].dur += 30; renderProgressOnly(); updatePlayer(); toast('+30 s'); };
-  $('#p-voice').onclick = () => { S.profile.voice = !S.profile.voice; saveProfile(); if (!S.profile.voice) try { speechSynthesis.cancel(); } catch (e) {} paintControls(); };
-  $('#p-end').onclick = confirmEnd;
-  const dial = $('#p-dial'), flip = () => { if (performance.now() - (P.swiped || 0) > 350) goPage(P.page ? 0 : 1); };
-  dial.onclick = flip; dial.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); flip(); } };
-  o.querySelectorAll('[data-pg]').forEach(b => b.onclick = () => goPage(+b.dataset.pg));
+  onTap($('#p-play'), () => { if (!P) return; buzz(10); setPaused(P.running); });
+  onTap($('#p-next'), () => advance(1));
+  onTap($('#p-prev'), () => advance(-1));
+  onTap($('#p-add'), () => { if (!P) return; P.left += 30; P.steps[P.i].dur += 30; renderProgressOnly(); updatePlayer(); toast('+30 s'); });
+  onTap($('#p-voice'), () => { S.profile.voice = !S.profile.voice; saveProfile(); if (!S.profile.voice) hush(); paintControls(); });
+  onTap($('#p-end'), () => { if (P) confirmEnd(); });
+  const dial = $('#p-dial'), flip = () => { if (P && performance.now() - (P.swiped || 0) > 350) goPage(P.page ? 0 : 1); };
+  onTap(dial, flip); dial.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); flip(); } };
+  o.querySelectorAll('[data-pg]').forEach(b => onTap(b, () => goPage(+b.dataset.pg)));
   bindPager($('#p-stage'));
   paintControls(); setStep(false);
   if (document.fonts) document.fonts.ready.then(measureDial);
@@ -2241,15 +2263,16 @@ function confirmEnd(){
   openSheet(`<div class="confirm"><h2 class="title">End this session?</h2>
     <p class="sub">You’ve done ${P.doneIdx.size} of ${P.steps.length - 1} exercises. Log what you did, or let it go.</p>
     <div class="stack"><button class="pill primary" id="e-log">End and check in</button><button class="pill glass" id="e-resume">Keep going</button><button class="textbtn danger" id="e-discard">Discard session</button></div></div>`,
-  w => {
-    $('#e-log').onclick = () => { closeSheet(); finishPlayer(false); };
-    $('#e-resume').onclick = () => { closeSheet(); setPaused(false); };
-    $('#e-discard').onclick = () => { closeSheet(); stopPlayer(); };
-    w.querySelector('[data-close]').onclick = () => { closeSheet(); setPaused(!wasRunning); };
-  });
+  () => {
+    onTap($('#e-log'), () => { closeSheet(true); if (P) finishPlayer(false); });
+    onTap($('#e-resume'), () => { closeSheet(true); setPaused(false); });
+    onTap($('#e-discard'), () => { closeSheet(true); stopPlayer(); });
+  },
+  // closed any other way (the X, a swipe down, Escape): carry on as before
+  () => setPaused(!wasRunning));
 }
 function releasePlayer(){ if (P) clearInterval(P.timer); P = null; try { wake && wake.release(); } catch (e) {} wake = null; }
-function stopPlayer(){ releasePlayer(); try { speechSynthesis.cancel(); } catch (e) {} swap(() => { closeOverlay(); renderAll(); }, 'exit'); }
+function stopPlayer(){ releasePlayer(); hush(); swap(() => { closeOverlay(); renderAll(); }, 'exit'); }
 function finishPlayer(complete){
   clearInterval(P.timer);
   if (complete) { bell([396, 528, 660, 792], 4, .2); buzz([30, 60, 30]); say(['That’s the session.', 'Shake out your wrists, and take a breath.']); }
@@ -2295,7 +2318,7 @@ function renderCheckin(first, still){
   o.innerHTML = `<div class="inner">
     <div class="topbar">${step ? `<button class="icon" id="ci-back" aria-label="Back">${I.back}</button>` : '<span class="icon"></span>'}
       <div class="mid"><div class="steps" aria-label="Step ${step + 1} of 2">${dots}</div></div>
-      <button class="textbtn" id="ci-skip" style="min-width:44px">${step ? '' : 'Skip'}</button></div>
+      ${step ? '<span class="icon"></span>' : '<button class="textbtn" id="ci-skip" style="min-width:44px">Skip</button>'}</div>
     <div class="grow" style="flex:.35"></div>
     ${body}
     <div class="grow"></div>
@@ -2303,24 +2326,25 @@ function renderCheckin(first, still){
   </div>`;
   o.hidden = false;
   if (first) o.scrollTop = 0;
-  const go = n => { CI.step = n; swap(() => renderCheckin()); };
-  $('#ci-go').onclick = () => step ? saveCheckin() : go(1);
-  $('#ci-skip').onclick = () => { if (!step) saveCheckin(); };
-  const back = $('#ci-back'); if (back) back.onclick = () => go(step - 1);
-  o.querySelectorAll('[data-feel]').forEach(b => b.onclick = () => { d.feel = b.dataset.feel; buzz(10);
+  const go = n => { if (!CI) return; CI.step = n; swap(() => renderCheckin()); };
+  onTap($('#ci-go'), () => { if (!CI) return; step ? saveCheckin() : go(1); });
+  if (!step) onTap($('#ci-skip'), () => { if (CI) saveCheckin(); });
+  onTap($('#ci-back'), () => go(step - 1));
+  o.querySelectorAll('[data-feel]').forEach(b => onTap(b, () => { d.feel = b.dataset.feel; buzz(10);
     o.querySelectorAll('[data-feel]').forEach(x => { x.setAttribute('aria-pressed', x === b); x.setAttribute('aria-checked', x === b); });
-  });
+  }));
   ['energy','effort'].forEach(k => { const el = $('#ci-' + k); if (!el) return;
     el.oninput = () => { d[k] = +el.value; el.style.setProperty('--p', (d[k]-1)/9*100 + '%'); $('#ci-' + k + '-v').innerHTML = d[k] + '<small>/10</small>'; }; });
   const notes = $('#ci-notes'); if (notes) notes.oninput = () => d.notes = notes.value;
   ['fs','ctw'].forEach(k => { const el = $('#ci-' + k); if (el) el.oninput = () => d[k] = el.value; });
-  const more = $('#ci-more'); if (more) more.onclick = () => { CI.more = !CI.more; CI.opened = CI.more; renderCheckin(false, true); CI.opened = false; };
-  o.querySelectorAll('[data-ms]').forEach(b => b.onclick = () => { const m = b.dataset.ms, on = !d.milestones.includes(m);
-    d.milestones = on ? d.milestones.concat(m) : d.milestones.filter(x => x !== m); b.setAttribute('aria-pressed', on); });
-  o.querySelectorAll('[data-pain]').forEach(b => b.onclick = () => { const p = b.dataset.pain, on = !d.pain.includes(p);
-    d.pain = on ? d.pain.concat(p) : d.pain.filter(x => x !== p); renderCheckin(false, true); });
+  onTap($('#ci-more'), () => { CI.more = !CI.more; CI.opened = CI.more; renderCheckin(false, true); CI.opened = false; });
+  o.querySelectorAll('[data-ms]').forEach(b => onTap(b, () => { const m = b.dataset.ms, on = !d.milestones.includes(m);
+    d.milestones = on ? d.milestones.concat(m) : d.milestones.filter(x => x !== m); b.setAttribute('aria-pressed', on); }));
+  o.querySelectorAll('[data-pain]').forEach(b => onTap(b, () => { const p = b.dataset.pain, on = !d.pain.includes(p);
+    d.pain = on ? d.pain.concat(p) : d.pain.filter(x => x !== p); renderCheckin(false, true); }));
 }
 function saveCheckin(){
+  if (!CI) return;
   const { rec, d } = CI, fs = parseInt(d.fs, 10), ctw = parseInt(d.ctw, 10);
   Object.assign(rec, { feel: d.feel, energy: d.energy, effort: d.effort, pain: d.pain, milestones: d.milestones,
     bench: { fs: fs > 0 ? fs : null, ctw: ctw > 0 ? ctw : null }, notes: d.notes.trim() });
@@ -2385,7 +2409,7 @@ function showDone(rec, fromJournal, landing){
   </div>`;
   o.hidden = false; o.scrollTop = 0;
   const close = () => swap(() => { closeOverlay(); ui.key = null; ui.len = null; renderAll(); });
-  $('#d-done').onclick = close; const x = $('#d-x'); if (x) x.onclick = close;
+  onTap($('#d-done'), close); onTap($('#d-x'), close);
   $('#d-sharebtn').onclick = e => {
     // installed app: hand off to the system share sheet (Messages, WhatsApp...); otherwise show the share card
     if (navigator.share && window.top === window && !e.currentTarget.dataset.fallback) {
@@ -2408,6 +2432,33 @@ function showDone(rec, fromJournal, landing){
 }
 
 /* ================= Shell ================= */
+/* Taps fire on pointerup rather than click. iPhone drops the click when the layout moves under the finger
+   (the keyboard closing, a busy frame), but the pointer events always arrive. The click that follows a
+   handled tap is swallowed wherever it lands, since the screen under the finger may have just changed;
+   keyboard activation (a click with no pointer) still works. A tap that starts just after a screen change
+   belongs to the screen that left, so a quick double tap can't press whatever appeared in its place. */
+let swappedAt = 0, staleTap = null, eatClick = false;
+document.addEventListener('pointerdown', e => { eatClick = false; staleTap = performance.now() - swappedAt < 320 ? e.pointerId : null; }, true);
+document.addEventListener('click', e => {
+  if (e.detail > 0 && (eatClick || staleTap !== null)) { e.stopPropagation(); e.preventDefault(); }
+  eatClick = false; staleTap = null;
+}, true);
+function onTap(el, fn){
+  if (!el) return;
+  let down = null;
+  el.addEventListener('pointerdown', e => {
+    if (e.button || e.pointerId === staleTap) return;
+    down = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now() };
+    try { el.setPointerCapture(e.pointerId); } catch (err) {}
+  });
+  el.addEventListener('pointerup', e => {
+    const d = down; down = null;
+    if (!d || d.id !== e.pointerId || performance.now() - d.t > 800 || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 12) return;
+    eatClick = true; fn(e);
+  });
+  el.addEventListener('pointercancel', () => { down = null; });
+  el.addEventListener('click', fn);   // keyboard, or a click no pointer handled
+}
 function toast(msg){
   document.querySelectorAll('.toast').forEach(t => t.remove());
   const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; t.setAttribute('role','status');
@@ -2523,7 +2574,7 @@ function devUseData(kind){
 }
 function devReset(){
   closeSheet();
-  if (P) { clearInterval(P.timer); P = null; try { speechSynthesis.cancel(); } catch (e) {} }
+  if (P) { releasePlayer(); hush(); }
   const o = $('#overlay'); o.hidden = true; o.innerHTML = '';
   horizonTarget = .56; intensity = 0; ui.key = null; ui.len = null;
 }
